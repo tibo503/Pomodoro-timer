@@ -1,0 +1,800 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Pomodoro Timer</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      background: #e0e0e0;
+      font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Helvetica Neue', sans-serif;
+      transition: background 0.3s;
+    }
+
+    body.dark { background: #1a1a1a; }
+
+    .card {
+      width: 300px;
+      height: 300px;
+      border-radius: 28px;
+      position: relative;
+      perspective: 1000px;
+      cursor: default;
+      user-select: none;
+    }
+
+    .card-inner {
+      width: 100%;
+      height: 100%;
+      position: relative;
+      transform-style: preserve-3d;
+      transition: transform 0.5s ease;
+    }
+
+    .card-inner.flipped { transform: rotateY(180deg); }
+
+    .card-face {
+      position: absolute;
+      width: 100%;
+      height: 100%;
+      border-radius: 28px;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .front {
+      background: #f0f0f0;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.12), 0 2px 8px rgba(0,0,0,0.08);
+    }
+
+    .back {
+      background: #f0f0f0;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.12), 0 2px 8px rgba(0,0,0,0.08);
+      transform: rotateY(180deg);
+      justify-content: flex-start;
+      align-items: flex-start;
+      padding: 24px 26px 20px;
+    }
+
+    body.dark .front,
+    body.dark .back {
+      background: #2a2a2a;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+    }
+
+    /* Top bar */
+    .top-bar {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px 16px 0;
+      position: relative;
+      flex-shrink: 0;
+      z-index: 1;
+    }
+
+    .dots {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #ccc;
+      transition: background 0.2s;
+      cursor: pointer;
+      position: relative;
+    }
+
+    body.dark .dot { background: #555; }
+    .dot.active { background: #555; }
+    body.dark .dot.active { background: #ccc; }
+
+    /* Dot tooltip */
+    .dot-label {
+      position: absolute;
+      top: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 9px;
+      color: #999;
+      white-space: nowrap;
+      pointer-events: none;
+    }
+
+    body.dark .dot-label { color: #666; }
+
+    .help-btn {
+      position: absolute;
+      right: 14px;
+      top: 14px;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      border: 1.5px solid #bbb;
+      background: transparent;
+      color: #888;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.15s;
+    }
+
+    body.dark .help-btn { border-color: #555; color: #666; }
+    .help-btn:hover { border-color: #888; color: #555; }
+
+    /* Task bar — sits just above the timer */
+    .task-bar {
+      width: 100%;
+      padding: 0 20px;
+      flex-shrink: 0;
+      z-index: 1;
+    }
+
+    .task-bar input {
+      width: 100%;
+      background: transparent;
+      border: none;
+      border-bottom: 1px solid #d8d8d8;
+      color: #444;
+      font-size: 18px;
+      font-family: inherit;
+      text-align: center;
+      padding: 4px 0;
+      outline: none;
+      letter-spacing: 0.03em;
+      transition: border-color 0.2s;
+    }
+
+    .task-bar input::placeholder { color: #bbb; }
+    .task-bar input:focus { border-color: #999; }
+    body.dark .task-bar input { color: #aaa; border-bottom-color: #3a3a3a; }
+    body.dark .task-bar input::placeholder { color: #555; }
+    body.dark .task-bar input:focus { border-color: #777; }
+
+    /* Timer */
+    .time-wrapper {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      overflow: hidden;
+      gap: 6px;
+    }
+
+    .time-display {
+      font-size: 80px;
+      font-weight: 700;
+      letter-spacing: -2px;
+      color: #111;
+      line-height: 1;
+      cursor: text;
+      transition: color 0.3s;
+      font-variant-numeric: tabular-nums;
+      position: relative;
+      z-index: 2;
+    }
+
+    body.dark .time-display { color: #f0f0f0; }
+
+    .time-input {
+      font-size: 80px;
+      font-weight: 700;
+      letter-spacing: -2px;
+      color: #111;
+      background: transparent;
+      border: none;
+      outline: none;
+      width: 220px;
+      text-align: center;
+      font-family: inherit;
+      font-variant-numeric: tabular-nums;
+      display: none;
+    }
+
+    body.dark .time-input { color: #f0f0f0; }
+
+    /* Progress bar */
+    .progress-wrap {
+      width: 80%;
+      height: 12px;
+      background: #e0e0e0;
+      border-radius: 3px;
+      flex-shrink: 0;
+      overflow: hidden;
+      z-index: 1;
+    }
+
+    body.dark .progress-wrap { background: #3a3a3a; }
+
+    .progress-bar {
+      height: 100%;
+      width: 100%;
+      background: #555;
+      transition: width 1s linear;
+    }
+
+    body.dark .progress-bar { background: #aaa; }
+
+    /* Controls */
+    .controls {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 10px 24px 4px;
+      flex-shrink: 0;
+      z-index: 1;
+    }
+
+    .adj-btn {
+      background: transparent;
+      border: none;
+      color: #555;
+      font-size: 22px;
+      font-weight: 300;
+      cursor: pointer;
+      width: 44px;
+      height: 36px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 8px;
+      transition: background 0.15s;
+      flex-shrink: 0;
+    }
+
+    body.dark .adj-btn { color: #aaa; }
+    .adj-btn:hover { background: rgba(0,0,0,0.06); }
+    body.dark .adj-btn:hover { background: rgba(255,255,255,0.08); }
+
+    .start-btn {
+      flex: 1;
+      height: 36px;
+      border-radius: 20px;
+      border: none;
+      background: #d8d8d8;
+      color: #111;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+      font-family: inherit;
+    }
+
+    body.dark .start-btn { background: #484848; color: #f0f0f0; }
+    .start-btn:hover { background: #c8c8c8; }
+    body.dark .start-btn:hover { background: #555; }
+    .start-btn:active { transform: scale(0.97); }
+
+    .cancel-btn {
+      background: transparent;
+      border: none;
+      color: #888;
+      font-size: 13px;
+      cursor: pointer;
+      padding: 4px 0 10px;
+      font-family: inherit;
+      transition: color 0.15s;
+      z-index: 1;
+    }
+
+    .cancel-btn:hover { color: #555; }
+    body.dark .cancel-btn { color: #666; }
+    body.dark .cancel-btn:hover { color: #aaa; }
+
+    .mode-toggle {
+      position: absolute;
+      bottom: 8px;
+      right: 12px;
+      background: transparent;
+      border: none;
+      cursor: pointer;
+      font-size: 14px;
+      opacity: 0.4;
+      transition: opacity 0.15s;
+      z-index: 2;
+    }
+    .mode-toggle:hover { opacity: 0.7; }
+
+    /* Swipe area */
+    .swipe-area {
+      position: absolute;
+      top: 0; left: 0; right: 0; bottom: 0;
+      border-radius: 28px;
+      z-index: 0;
+    }
+
+    /* === BACK FACE === */
+    .help-item { margin-bottom: 13px; }
+
+    .help-item h3 {
+      font-size: 15px;
+      font-weight: 700;
+      color: #111;
+      margin-bottom: 2px;
+    }
+
+    body.dark .help-item h3 { color: #f0f0f0; }
+
+    .help-item p {
+      font-size: 12px;
+      color: #888;
+      line-height: 1.4;
+    }
+
+    body.dark .help-item p { color: #666; }
+
+    .back-divider {
+      width: 100%;
+      height: 1px;
+      background: #ddd;
+      margin: auto 0 12px;
+    }
+
+    body.dark .back-divider { background: #3a3a3a; }
+
+    .credit {
+      font-size: 11px;
+      color: #bbb;
+      text-align: center;
+      width: 100%;
+    }
+
+    body.dark .credit { color: #555; }
+
+    .back-close {
+      position: absolute;
+      right: 14px;
+      top: 14px;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      border: 1.5px solid #bbb;
+      background: transparent;
+      color: #888;
+      font-size: 13px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    body.dark .back-close { border-color: #555; color: #666; }
+
+    /* === CUSTOM PRESET MODAL === */
+    .preset-modal {
+      display: none;
+      position: absolute;
+      top: 0; left: 0; right: 0; bottom: 0;
+      border-radius: 28px;
+      background: rgba(240,240,240,0.96);
+      z-index: 10;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      backdrop-filter: blur(4px);
+    }
+
+    body.dark .preset-modal { background: rgba(42,42,42,0.96); }
+
+    .preset-modal.visible { display: flex; }
+
+    .preset-modal h3 {
+      font-size: 13px;
+      font-weight: 600;
+      color: #555;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    body.dark .preset-modal h3 { color: #aaa; }
+
+    .preset-modal-input {
+      font-size: 52px;
+      font-weight: 700;
+      letter-spacing: -1px;
+      color: #111;
+      background: transparent;
+      border: none;
+      border-bottom: 2px solid #ccc;
+      outline: none;
+      width: 160px;
+      text-align: center;
+      font-family: inherit;
+      font-variant-numeric: tabular-nums;
+    }
+
+    body.dark .preset-modal-input { color: #f0f0f0; border-bottom-color: #555; }
+
+    .preset-modal-hint {
+      font-size: 11px;
+      color: #aaa;
+    }
+
+    body.dark .preset-modal-hint { color: #555; }
+
+    .preset-modal-actions {
+      display: flex;
+      gap: 10px;
+      margin-top: 4px;
+    }
+
+    .preset-modal-actions button {
+      padding: 7px 20px;
+      border-radius: 16px;
+      border: none;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      font-family: inherit;
+    }
+
+    .modal-save { background: #555; color: #fff; }
+    body.dark .modal-save { background: #aaa; color: #111; }
+    .modal-cancel-btn { background: #e0e0e0; color: #555; }
+    body.dark .modal-cancel-btn { background: #3a3a3a; color: #aaa; }
+  </style>
+</head>
+<body>
+
+<div class="card" id="card">
+  <div class="card-inner" id="cardInner">
+
+    <!-- FRONT -->
+    <div class="card-face front" id="front">
+      <div class="swipe-area" id="swipeArea"></div>
+
+      <div class="top-bar">
+        <div class="dots" id="dotsContainer">
+          <div class="dot active" data-i="0" title="Double-click to edit preset"></div>
+          <div class="dot" data-i="1" title="Double-click to edit preset"></div>
+          <div class="dot" data-i="2" title="Double-click to edit preset"></div>
+        </div>
+        <button class="help-btn" id="helpBtn">?</button>
+      </div>
+
+      <div class="time-wrapper">
+        <div class="task-bar">
+          <input type="text" id="taskInput" placeholder="What are you working on?" maxlength="60"/>
+        </div>
+        <div class="time-display" id="timeDisplay" title="Double-click to edit">00:00</div>
+        <input class="time-input" id="timeInput" maxlength="4" placeholder="0000"/>
+        <div class="progress-wrap"><div class="progress-bar" id="progressBar"></div></div>
+      </div>
+
+      <div class="controls">
+        <button class="adj-btn" id="minusBtn">−</button>
+        <button class="start-btn" id="startBtn">Start</button>
+        <button class="adj-btn" id="plusBtn">+</button>
+      </div>
+      <button class="cancel-btn" id="cancelBtn">Cancel</button>
+
+      <button class="mode-toggle" id="modeToggle">●</button>
+
+      <!-- Custom preset modal -->
+      <div class="preset-modal" id="presetModal">
+        <h3 id="modalTitle">Edit Preset 1</h3>
+        <input class="preset-modal-input" id="modalInput" maxlength="4" placeholder="2500"/>
+        <div class="preset-modal-hint">Type MMSS — e.g. 2500 = 25:00</div>
+        <div class="preset-modal-actions">
+          <button class="modal-cancel-btn" id="modalCancelBtn">Cancel</button>
+          <button class="modal-save" id="modalSaveBtn">Save</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- BACK (help) -->
+    <div class="card-face back" id="back">
+      <button class="back-close" id="backClose">?</button>
+
+      <div class="help-item">
+        <h3>Set Time</h3>
+        <p>Tap + or − or double click to type.</p>
+      </div>
+      <div class="help-item">
+        <h3>Start Timer</h3>
+        <p>Press Start to begin the countdown.</p>
+      </div>
+      <div class="help-item">
+        <h3>Pause/Reset</h3>
+        <p>Use Pause or Cancel to stop/reset.</p>
+      </div>
+      <div class="help-item">
+        <h3>Switch Presets</h3>
+        <p>Drag left or right to switch presets.</p>
+      </div>
+      <div class="help-item">
+        <h3>Custom Presets</h3>
+        <p>Double-click a dot to set a custom time.</p>
+      </div>
+
+      <div class="back-divider"></div>
+      <div class="credit">All rights reserved by @whoishoax</div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+  // Presets stored as seconds
+  const presets = [25 * 60, 5 * 60, 15 * 60];
+
+  let currentPreset = 0;
+  let remaining = presets[0];
+  let running = false;
+  let interval = null;
+  let dark = false;
+  let editingPreset = null;
+
+  const cardInner   = document.getElementById('cardInner');
+  const timeDisplay = document.getElementById('timeDisplay');
+  const timeInput   = document.getElementById('timeInput');
+  const startBtn    = document.getElementById('startBtn');
+  const cancelBtn   = document.getElementById('cancelBtn');
+  const minusBtn    = document.getElementById('minusBtn');
+  const plusBtn     = document.getElementById('plusBtn');
+  const helpBtn     = document.getElementById('helpBtn');
+  const backClose   = document.getElementById('backClose');
+  const modeToggle  = document.getElementById('modeToggle');
+  const progressBar = document.getElementById('progressBar');
+  const swipeArea   = document.getElementById('swipeArea');
+  const dots        = document.querySelectorAll('.dot');
+
+  const presetModal   = document.getElementById('presetModal');
+  const modalTitle    = document.getElementById('modalTitle');
+  const modalInput    = document.getElementById('modalInput');
+  const modalSaveBtn  = document.getElementById('modalSaveBtn');
+  const modalCancelBtn = document.getElementById('modalCancelBtn');
+
+  function fmt(s) {
+    const m = Math.floor(s / 60).toString().padStart(2, '0');
+    const sec = (s % 60).toString().padStart(2, '0');
+    return `${m}:${sec}`;
+  }
+
+  function updateDisplay() {
+    timeDisplay.textContent = fmt(remaining);
+    const pct = presets[currentPreset] > 0 ? (remaining / presets[currentPreset]) * 100 : 100;
+    progressBar.style.width = pct + '%';
+  }
+
+  function updateDots() {
+    dots.forEach((d, i) => d.classList.toggle('active', i === currentPreset));
+  }
+
+  function loadPreset(i) {
+    stopTimer();
+    currentPreset = i;
+    remaining = presets[i];
+    updateDisplay();
+    updateDots();
+  }
+
+  function stopTimer() {
+    clearInterval(interval);
+    running = false;
+    startBtn.textContent = 'Start';
+  }
+
+  // Cancel resets to the preset's saved duration
+  function resetTimer() {
+    stopTimer();
+    remaining = presets[currentPreset];
+    updateDisplay();
+  }
+
+  function tick() {
+    if (remaining <= 0) {
+      stopTimer();
+      remaining = 0;
+      updateDisplay();
+      playDone();
+      return;
+    }
+    remaining--;
+    updateDisplay();
+  }
+
+  function playDone() {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      [523, 659, 784].forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.frequency.value = freq; osc.type = 'sine';
+        gain.gain.setValueAtTime(0, ctx.currentTime + i * 0.28);
+        gain.gain.linearRampToValueAtTime(0.15, ctx.currentTime + i * 0.28 + 0.05);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.28 + 0.7);
+        osc.start(ctx.currentTime + i * 0.28);
+        osc.stop(ctx.currentTime + i * 0.28 + 0.7);
+      });
+    } catch(e) {}
+  }
+
+  startBtn.addEventListener('click', () => {
+    if (running) {
+      stopTimer();
+    } else {
+      if (remaining === 0) remaining = presets[currentPreset];
+      running = true;
+      startBtn.textContent = 'Pause';
+      interval = setInterval(tick, 1000);
+    }
+    updateDisplay();
+  });
+
+  cancelBtn.addEventListener('click', resetTimer);
+
+  minusBtn.addEventListener('click', () => {
+    if (running) return;
+    const newVal = Math.max(60, presets[currentPreset] - 60);
+    presets[currentPreset] = newVal;
+    remaining = newVal;
+    updateDisplay();
+  });
+
+  plusBtn.addEventListener('click', () => {
+    if (running) return;
+    const newVal = Math.min(99 * 60 + 59, presets[currentPreset] + 60);
+    presets[currentPreset] = newVal;
+    remaining = newVal;
+    updateDisplay();
+  });
+
+  // Double-click time display to type
+  timeDisplay.addEventListener('dblclick', () => {
+    if (running) return;
+    timeDisplay.style.display = 'none';
+    timeInput.style.display = 'block';
+    timeInput.value = '';
+    timeInput.focus();
+  });
+
+  timeInput.addEventListener('input', () => {
+    timeInput.value = timeInput.value.replace(/\D/g, '').slice(0, 4);
+  });
+
+  timeInput.addEventListener('blur', commitTimeInput);
+  timeInput.addEventListener('keydown', e => {
+    if (e.key === 'Enter') commitTimeInput();
+    if (e.key === 'Escape') cancelTimeInput();
+  });
+
+  function commitTimeInput() {
+    const val = timeInput.value.padStart(4, '0');
+    const m = parseInt(val.slice(0, 2), 10);
+    const s = parseInt(val.slice(2, 4), 10);
+    const secs = Math.min(m, 99) * 60 + Math.min(s, 59);
+    presets[currentPreset] = secs;
+    remaining = secs;
+    timeInput.style.display = 'none';
+    timeDisplay.style.display = 'block';
+    updateDisplay();
+  }
+
+  function cancelTimeInput() {
+    timeInput.style.display = 'none';
+    timeDisplay.style.display = 'block';
+  }
+
+  // Double-click dot = edit that preset
+  let dotClickTimers = {};
+  dots.forEach((dot, i) => {
+    dot.addEventListener('click', () => {
+      if (dotClickTimers[i]) {
+        // double-click detected
+        clearTimeout(dotClickTimers[i]);
+        dotClickTimers[i] = null;
+        openPresetModal(i);
+      } else {
+        dotClickTimers[i] = setTimeout(() => {
+          dotClickTimers[i] = null;
+          switchPresetTo(i);
+        }, 250);
+      }
+    });
+  });
+
+  function openPresetModal(i) {
+    editingPreset = i;
+    modalTitle.textContent = `Edit Preset ${i + 1}`;
+    const mins = Math.floor(presets[i] / 60).toString().padStart(2, '0');
+    const secs = (presets[i] % 60).toString().padStart(2, '0');
+    modalInput.value = mins + secs;
+    presetModal.classList.add('visible');
+    modalInput.focus();
+    modalInput.select();
+  }
+
+  modalInput.addEventListener('input', () => {
+    modalInput.value = modalInput.value.replace(/\D/g, '').slice(0, 4);
+  });
+
+  modalSaveBtn.addEventListener('click', savePreset);
+  modalInput.addEventListener('keydown', e => {
+    if (e.key === 'Enter') savePreset();
+    if (e.key === 'Escape') closeModal();
+  });
+
+  modalCancelBtn.addEventListener('click', closeModal);
+
+  function savePreset() {
+    const val = modalInput.value.padStart(4, '0');
+    const m = parseInt(val.slice(0, 2), 10);
+    const s = parseInt(val.slice(2, 4), 10);
+    const secs = Math.min(m, 99) * 60 + Math.min(s, 59);
+    presets[editingPreset] = secs;
+    if (editingPreset === currentPreset) {
+      remaining = secs;
+      stopTimer();
+      updateDisplay();
+    }
+    closeModal();
+  }
+
+  function closeModal() {
+    presetModal.classList.remove('visible');
+    editingPreset = null;
+  }
+
+  // Flip to help
+  helpBtn.addEventListener('click', () => cardInner.classList.add('flipped'));
+  backClose.addEventListener('click', () => cardInner.classList.remove('flipped'));
+
+  // Dark mode
+  modeToggle.addEventListener('click', () => {
+    dark = !dark;
+    document.body.classList.toggle('dark', dark);
+  });
+
+  // Swipe to switch presets
+  let touchStartX = null;
+  let mouseStartX = null;
+
+  swipeArea.addEventListener('touchstart', e => { touchStartX = e.touches[0].clientX; }, { passive: true });
+  swipeArea.addEventListener('touchend', e => {
+    if (touchStartX === null) return;
+    const dx = e.changedTouches[0].clientX - touchStartX;
+    if (Math.abs(dx) > 40) switchPresetTo((currentPreset + (dx < 0 ? 1 : -1) + presets.length) % presets.length);
+    touchStartX = null;
+  });
+
+  swipeArea.addEventListener('mousedown', e => { mouseStartX = e.clientX; });
+  swipeArea.addEventListener('mouseup', e => {
+    if (mouseStartX === null) return;
+    const dx = e.clientX - mouseStartX;
+    if (Math.abs(dx) > 40) switchPresetTo((currentPreset + (dx < 0 ? 1 : -1) + presets.length) % presets.length);
+    mouseStartX = null;
+  });
+
+  function switchPresetTo(i) {
+    loadPreset(i);
+  }
+
+  updateDisplay();
+  updateDots();
+</script>
+</body>
+</html>
